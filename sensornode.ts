@@ -45,7 +45,7 @@ namespace sensornode {
             return "OK beeping"
         }
         if (verb == "STATUS") {
-            return "v=0.10.4 up=" + Math.idiv(input.runningTime(), 1000) + " t=" + input.temperature() +
+            return "v=0.10.7 up=" + Math.idiv(input.runningTime(), 1000) + " t=" + input.temperature() +
                 " sig=" + mesh.lastSignal() + " rel=" + mesh.relayedCount() + " clk=" + clock.time()
         }
         if (verb == "READ") {
@@ -122,7 +122,16 @@ namespace sensornode {
                 const sid = syncIds.shift()
                 const sms = syncMss.shift()
                 const shops = syncHops.shift()
-                if (syncHandler) syncHandler(sid, sms, shops)
+                if (syncHandler) {
+                    syncHandler(sid, sms, shops)   // the program asked to log sync rows itself
+                } else {
+                    // default: write the sync row into the datalogger (new columns Sync, Hops, ms are added if needed)
+                    datalogger.log(
+                        datalogger.createCV("timestamp", clock.date() + " " + clock.time()),
+                        datalogger.createCV("Sync", sid),
+                        datalogger.createCV("Hops", shops),
+                        datalogger.createCV("ms", sms))
+                }
             }
             if (beepPending) {
                 beepPending = false
@@ -152,13 +161,21 @@ namespace sensornode {
     /**
      * Join the mesh and answer commands. Put this one block in "on start".
      * All sensor nodes and the main node must use the same radio group.
+     * "clear log when full" wipes this micro:bit's data log when its flash fills up, so it keeps recording (the older
+     * data is lost). Off (the default): a full log simply stops recording and keeps what it has. The log is never
+     * cleared when the micro:bit starts or wakes up.
      */
-    //% block="start sensor mesh on radio group %group"
+    //% block="start sensor mesh on radio group %group || clear log when full %clearWhenFull"
     //% group.min=0 group.max=255 group.defl=1
+    //% clearWhenFull.shadow="toggleYesNo" clearWhenFull.defl=false
+    //% expandableArgumentMode="toggle"
     //% group="Sensor node" weight=100
-    export function start(group: number) {
+    export function start(group: number, clearWhenFull: boolean = false) {
         if (started) return
         started = true
+        if (clearWhenFull) datalogger.onLogFull(function () {
+            datalogger.deleteLog(datalogger.DeleteType.Fast)
+        })
         mesh.defaultName("unnamed")
         mesh.start(group)
         mesh.onMessage(function (sender: string, payload: string, to: string) {
@@ -234,6 +251,8 @@ namespace sensornode {
     }
 
     /**
+     * OPTIONAL. Sync rows are now logged automatically (columns timestamp, Sync, Hops, ms). Use this block only if
+     * you want to log them yourself in your own format; it then replaces the automatic row.
      * Runs when the main node sends SYNC. It hands you the sync number, this micro:bit's millisecond counter at the
      * moment the sync arrived, and how many hops it took. Log them as a row; classify.py uses those rows to line up
      * the clocks of nodes that are on different micro:bits.

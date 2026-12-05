@@ -254,11 +254,18 @@ The clock set by `TIME` and `DATE` counts whole seconds, which is too coarse to 
 fraction of a second apart. Each micro:bit also has a millisecond counter, but two micro:bits' counters don't match.
 
 Type `SYNC` in the main node's console. Every sensor node that hears it replies `SYNCED <number> hops=<n>` and
-calls "on sync" with the sync number, its millisecond counter at that moment and the hops. `examples/sensor.py`
-logs that as a row (`kind` = `sync`, `pin` = hops, `value` = the sync number, `ms` = the counter). The Python
+writes a row into the datalogger by itself: `timestamp`, `Sync` (the sync number), `Hops` and `ms` (its millisecond counter
+at that moment). Your program needs no extra block for this. If you would rather log sync rows in your own format,
+use the `on sync` block, which then replaces the automatic row. The Python
 tools in `hallway/` use those rows to put every node on one timeline. Send `SYNC` before you leave and again when
 you get back: two syncs let the tools correct the small drift between the micro:bits' crystals.
 
+
+## Clearing the log when it is full
+
+`sensornode.start(1, True)` (block: `clear log when full`) wipes the node's data log when its flash fills up, so recording
+goes on (the older data is lost). It is off by default, and then a full log just stops recording and keeps its data.
+The log is never cleared when the micro:bit starts or wakes up.
 
 ## Finding a node (BEEP)
 
